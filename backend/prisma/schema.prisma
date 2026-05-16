@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UCCampus {
+  UCLA
+  UCSD
+  UCB
+  UCSB
+  UCI
+  UCD
+  UCSC
+  UCR
+  UCM
+}
+
+enum RankTier {
+  BRONZE
+  SILVER
+  GOLD
+  DIAMOND
+  ELITE
+}
+
+enum GameStatus {
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+  EXPERT
+}
+
+enum BloomLevel {
+  REMEMBER
+  UNDERSTAND
+  APPLY
+  ANALYZE
+  EVALUATE
+  CREATE
+}
+
+model User {
+  id               String    @id @default(uuid())
+  firebaseUid      String    @unique
+  email            String    @unique
+  displayName      String
+  photoUrl         String?
+  campus           UCCampus
+  major            String
+  majorCategory    String
+  graduationYear   Int
+  rankPoints       Int       @default(1000)
+  rankTier         RankTier  @default(BRONZE)
+  wins             Int       @default(0)
+  losses           Int       @default(0)
+  currentStreak    Int       @default(0)
+  bestStreak       Int       @default(0)
+  totalGamesPlayed Int       @default(0)
+  lastPlayedAt     DateTime?
+  isVerified       Boolean   @default(false)
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  gamesAsPlayer1   Game[]         @relation("Player1")
+  gamesAsPlayer2   Game[]         @relation("Player2")
+  gameAnswers      GameAnswer[]
+  achievements     UserAchievement[]
+  questionsSeen    QuestionSeen[]
+
+  @@index([campus])
+  @@index([major])
+  @@index([rankPoints])
+  @@index([rankTier])
+}
+
+model Game {
+  id            String     @id @default(uuid())
+  player1Id     String
+  player2Id     String
+  player1       User       @relation("Player1", fields: [player1Id], references: [id])
+  player2       User       @relation("Player2", fields: [player2Id], references: [id])
+  winnerId      String?
+  status        GameStatus @default(WAITING)
+  major         String
+  majorCategory String
+  difficulty    QuestionDifficulty @default(MEDIUM)
+  player1Score  Int        @default(0)
+  player2Score  Int        @default(0)
+  player1Points Int        @default(0)
+  player2Points Int        @default(0)
+  eloChange     Int        @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime   @default(now())
+  socketRoomId  String     @unique
+
+  questions     GameQuestion[]
+  answers       GameAnswer[]
+
+  @@index([player1Id])
+  @@index([player2Id])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model GameQuestion {
+  id         String   @id @default(uuid())
+  gameId     String
+  questionId String
+  orderIndex Int
+  game       Game     @relation(fields: [gameId], references: [id])
+  question   Question @relation(fields: [questionId], references: [id])
+
+  @@unique([gameId, orderIndex])
+}
+
+model GameAnswer {
+  id             String   @id @default(uuid())
+  gameId         String
+  questionId     String
+  userId         String
+  selectedOption Int
+  isCorrect      Boolean
+  timeMs         Int
+  pointsEarned   Int      @default(0)
+  game           Game     @relation(fields: [gameId], references: [id])
+  user           User     @relation(fields: [userId], references: [id])
+  answeredAt     DateTime @default(now())
+
+  @@unique([gameId, questionId, userId])
+  @@index([gameId])
+  @@index([userId])
+}
+
+model Question {
+  id           String             @id @default(uuid())
+  major        String
+  majorCategory String
+  topic        String
+  difficulty   QuestionDifficulty
+  bloomLevel   BloomLevel
+  questionText String
+  optionA      String
+  optionB      String
+  optionC      String
+  optionD      String
+  correctOption Int
+  explanation  String
+  embedding    Float[]
+  timesUsed    Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  gameQuestions GameQuestion[]
+  seenBy        QuestionSeen[]
+
+  @@index([major])
+  @@index([majorCategory])
+  @@index([difficulty])
+  @@index([topic])
+}
+
+model QuestionSeen {
+  userId     String
+  questionId String
+  seenAt     DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  question   Question @relation(fields: [questionId], references: [id])
+
+  @@id([userId, questionId])
+}
+
+model Achievement {
+  id          String  @id @default(uuid())
+  key         String  @unique
+  title       String
+  description String
+  iconUrl     String?
+  points      Int     @default(0)
+
+  userAchievements UserAchievement[]
+}
+
+model UserAchievement {
+  userId        String
+  achievementId String
+  earnedAt      DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id])
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+
+  @@id([userId, achievementId])
+}
+
+model DailyChallenge {
+  id          String   @id @default(uuid())
+  date        DateTime @unique
+  major       String
+  topic       String
+  description String
+  createdAt   DateTime @default(now())
+}
